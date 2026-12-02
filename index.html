@@ -385,7 +385,7 @@ const DATA = {"decks":[{"id":"fund1","name":"기본간호학1 단어장","short"
      DUP_REMOVE : 다른 단어인데 중복으로 잘못 표시될 때   예) [[54, 1153]]
      여러 개는 쉼표로 이어 쓰기: [[4, 1031], [36, 1112]] */
   var TOUCH = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches); // 휴대폰·태블릿은 입력칸 자동 포커스 안 함(키보드 자동으로 안 올라옴)
-  var APP_VERSION = "1.18.0", APP_DATE = "2026.12.02";
+  var APP_VERSION = "1.18.1", APP_DATE = "2026.12.02";
   /* ===== 받아쓰기 뜻 채점: 같은 뜻으로 볼 표현 =====
      [기준 표현, 같은 뜻 표현, ...] 형태로 추가하세요.  예) ["좌측", "왼쪽", "왼편"] */
   var SYN = [
@@ -475,7 +475,9 @@ const DATA = {"decks":[{"id":"fund1","name":"기본간호학1 단어장","short"
   var TTS = ("speechSynthesis" in window) && typeof SpeechSynthesisUtterance !== "undefined", VOICE = null;
   function pickVoice() { if (!TTS) return; var vs = []; try { vs = speechSynthesis.getVoices() || []; } catch (e) {} VOICE = vs.filter(function (v) { return /^en[-_]US/i.test(v.lang); })[0] || vs.filter(function (v) { return /^en/i.test(v.lang); })[0] || null; }
   if (TTS) { pickVoice(); try { speechSynthesis.addEventListener("voiceschanged", pickVoice); } catch (e) {} }
-  function speakText(s) { if (!TTS) return; if (pl.on) plStop(); try { speechSynthesis.cancel(); var u = new SpeechSynthesisUtterance(String(s).replace(/\s*\/\s*/g, ", ").replace(/[()]/g, " ")); u.lang = "en-US"; if (VOICE) u.voice = VOICE; u.rate = 0.9; speechSynthesis.speak(u); } catch (e) {} }
+  // 원어 읽기: 괄호 안 내용은 읽지 않음 (화면 표시·발음 표기는 그대로)
+  function oSpeech(s) { s = String(s || ""); var r = s.replace(/\s*\([^)]*\)/g, "").replace(/\s*\/\s*/g, ", ").replace(/\s+/g, " ").trim(); return r || s.replace(/[()]/g, " "); }
+  function speakText(s) { if (!TTS) return; if (pl.on) plStop(); try { speechSynthesis.cancel(); var u = new SpeechSynthesisUtterance(oSpeech(s)); u.lang = "en-US"; if (VOICE) u.voice = VOICE; u.rate = 0.9; speechSynthesis.speak(u); } catch (e) {} }
   var SVG_SPK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
   function sayBtn(text) { if (!TTS) return null; var b = el("button", { class: "say", type: "button", "aria-label": "원어 발음 듣기" }); b.innerHTML = SVG_SPK; b.addEventListener("click", function (ev) { ev.stopPropagation(); speakText(text); }); return b; }
 
@@ -517,7 +519,7 @@ const DATA = {"decks":[{"id":"fund1","name":"기본간호학1 단어장","short"
     pl.cur = w.id; plAutoOpen(w.id);
     var steps = [];
     if (!w.na) steps.push([abbrSpeech(w.a), "en-US", VOICE]);
-    steps.push([w.o.replace(/\s*\/\s*/g, ", ").replace(/[()]/g, " "), "en-US", VOICE]);
+    steps.push([oSpeech(w.o), "en-US", VOICE]);
     steps.push([w.m.replace(/\s*\/\s*/g, ", "), "ko-KR", KO]);
     var k = 0, tk = pl.tok;
     (function next() {
@@ -1288,7 +1290,7 @@ const DATA = {"decks":[{"id":"fund1","name":"기본간호학1 단어장","short"
   show(TABS.indexOf(h) >= 0 ? h : (TABS.indexOf(S.ui.tab) >= 0 ? S.ui.tab : "decks"));
 })();
 </script>
-<script type="module" src="sync.js?v=1.18.0"></script>
+<script type="module" src="sync.js?v=1.18.1"></script>
 <script>
 if ("serviceWorker" in navigator) { window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); }); }
 </script>
