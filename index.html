@@ -275,7 +275,7 @@ main { padding-block: 16px 104px; }
 .type-note { margin: 0 0 8px; color: var(--accent); font-weight: 600; overflow-wrap: anywhere; }
 .type-seg .seg { flex-wrap: wrap; }
 .type-seg .seg button + button { border-left: 1px solid var(--line); }
-.to-top { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(136px + env(safe-area-inset-bottom, 0px)); z-index: 26; width: 48px; height: 48px; border-radius: 50%; border: 0; background: var(--ink); color: var(--surface); box-shadow: var(--shadow); display: grid; place-items: center; font-size: 20px; font-weight: 700; opacity: .9; }
+.to-top { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(136px + env(safe-area-inset-bottom, 0px)); z-index: 26; width: 48px; height: 48px; border-radius: 50%; border: 0; background: var(--ink); color: var(--surface); box-shadow: var(--shadow); display: grid; place-items: center; padding: 0; line-height: 0; opacity: .9; }
 .to-top[hidden] { display: none; }
 @media (min-width: 700px) { .to-top { right: max(16px, calc((100vw - 640px) / 2 - 64px)); } }
 .multi-note { margin: -2px 0 10px; color: var(--accent); font-weight: 600; font-size: 13px; overflow-wrap: anywhere; }
@@ -393,7 +393,7 @@ const DATA = {"decks":[{"id":"fund1","name":"기본간호학1 단어장","short"
      DUP_REMOVE : 다른 단어인데 중복으로 잘못 표시될 때   예) [[54, 1153]]
      여러 개는 쉼표로 이어 쓰기: [[4, 1031], [36, 1112]] */
   var TOUCH = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches); // 휴대폰·태블릿은 입력칸 자동 포커스 안 함(키보드 자동으로 안 올라옴)
-  var APP_VERSION = "1.19.0", APP_DATE = "2026.12.02";
+  var APP_VERSION = "1.19.2", APP_DATE = "2026.12.02";
   /* ===== 받아쓰기 뜻 채점: 같은 뜻으로 볼 표현 =====
      [기준 표현, 같은 뜻 표현, ...] 형태로 추가하세요.  예) ["좌측", "왼쪽", "왼편"] */
   var SYN = [
@@ -508,7 +508,7 @@ const DATA = {"decks":[{"id":"fund1","name":"기본간호학1 단어장","short"
   function oSpeech(s) { s = String(s || ""); var r = s.replace(/\s*\([^)]*\)/g, "").replace(/\s*\/\s*/g, ", ").replace(/\s+/g, " ").trim(); return r || s.replace(/[()]/g, " "); }
   function speakText(s) { if (!TTS) return; if (pl.on) plStop(); try { speechSynthesis.cancel(); var u = new SpeechSynthesisUtterance(oSpeech(s)); u.lang = "en-US"; if (VOICE) u.voice = VOICE; u.rate = 0.9; speechSynthesis.speak(u); } catch (e) {} }
   var SVG_SPK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
-  function sayBtn(text) { if (!TTS) return null; var b = el("button", { class: "say", type: "button", "aria-label": "원어 발음 듣기" }); b.innerHTML = SVG_SPK; b.addEventListener("click", function (ev) { ev.stopPropagation(); speakText(text); }); return b; }
+  function sayBtn(text) { if (!TTS) return null; var b = el("button", { class: "say", type: "button", "aria-label": "원어 발음 듣기" }); b.innerHTML = SVG_SPK; b.addEventListener("click", function (ev) { ev.stopPropagation(); speakText(text); var it = b.closest ? b.closest("#v-list .item") : null; if (it) pl.from = +it.getAttribute("data-id"); }); return b; }
 
   /* ---------- 목록 연속 듣기 ---------- */
   var KO = null;
@@ -566,7 +566,7 @@ const DATA = {"decks":[{"id":"fund1","name":"기본간호학1 단어장","short"
     pl.i = fromId != null && pl.ids.indexOf(fromId) >= 0 ? pl.ids.indexOf(fromId) : 0;
     plSay(BYID[pl.ids[pl.i]]);
   }
-  function plStop() { pl.on = false; pl.paused = false; pl.tok++; clearTimeout(pl.timer); try { speechSynthesis.cancel(); } catch (e) {} wakeOff(); pl.i = 0; pl.cur = null; plAutoOpen(null); }
+  function plStop(keep) { pl.from = keep ? (pl.cur != null ? pl.cur : pl.from) : null; pl.on = false; pl.paused = false; pl.tok++; clearTimeout(pl.timer); try { speechSynthesis.cancel(); } catch (e) {} wakeOff(); pl.i = 0; pl.cur = null; plAutoOpen(null); }
   // 일시정지: 읽던 자리(단어)를 기억하고 멈춤. 이어서 읽기는 그 단어의 처음(약어)부터 다시 읽음
   function plPause() { if (!pl.on) return; pl.on = false; pl.paused = true; pl.tok++; clearTimeout(pl.timer); try { speechSynthesis.cancel(); } catch (e) {} wakeOff(); plUI(); }
   function plResume() { if (!pl.paused || !pl.ids.length) return; try { speechSynthesis.cancel(); } catch (e) {} pl.tok++; clearTimeout(pl.timer); pl.on = true; pl.paused = false; wakeOn(); plSay(BYID[pl.ids[pl.i]]); }
@@ -574,7 +574,7 @@ const DATA = {"decks":[{"id":"fund1","name":"기본간호학1 단어장","short"
   function plUI() {
     var now = document.getElementById("pl-now"), btn = document.getElementById("pl-btn"), bar = document.getElementById("player");
     if (bar) { bar.classList.toggle("on", pl.on); bar.classList.toggle("paused", pl.paused); }
-    if (btn) { btn.textContent = pl.on ? "⏸ 일시정지" : pl.paused ? "▶ 이어서" : "▶ 재생"; btn.setAttribute("aria-label", pl.on ? "일시정지 (멈춘 단어부터 이어서 읽기)" : pl.paused ? "이어서 읽기" : "재생"); }
+    if (btn) { btn.textContent = pl.on ? "⏸️ 일시정지" : pl.paused ? "▶️ 이어서" : "▶️ 재생"; btn.setAttribute("aria-label", pl.on ? "일시정지 (멈춘 단어부터 이어서 읽기)" : pl.paused ? "이어서 읽기" : "재생"); }
     var sb = document.getElementById("pl-stop"); if (sb) sb.disabled = !(pl.on || pl.paused);
     if (now) { var w = pl.cur && BYID[pl.cur]; now.textContent = w ? (pl.paused ? "일시정지 · " : "") + (pl.i + 1) + "/" + pl.ids.length + " · " + w.a + " · " + w.m : "약어 → 원어 → 뜻 순서로 반복해서 읽어요"; }
     Array.prototype.forEach.call(document.querySelectorAll("#v-list .item.playing"), function (x) { x.classList.remove("playing"); });
@@ -977,11 +977,11 @@ const DATA = {"decks":[{"id":"fund1","name":"기본간호학1 단어장","short"
         segOf("속도", [[0.7, "느리게"], [0.9, "보통"], [1.1, "빠르게"]], pl.rate, function (v) { pl.rate = v; S.ui.plRate = v; save(); V.list(); }),
         el("div", { class: "opts" }, [el("label", null, [el("input", { type: "checkbox", checked: S.ui.plFollow !== false ? "checked" : null, onchange: function (e) { S.ui.plFollow = e.target.checked; save(); } }), "읽는 단어로 화면 따라가기 (단어를 펼쳐 발음·팁 보기)"]),
           el("label", null, [el("input", { type: "checkbox", checked: S.ui.plWake !== false ? "checked" : null, onchange: function (e) { S.ui.plWake = e.target.checked; save(); if (e.target.checked) wakeOn(); else wakeOff(); } }), "재생 중 화면 꺼짐 방지" + (("wakeLock" in navigator) ? "" : " (이 브라우저는 지원 안 함)")])]),
-        el("p", { class: "note", style: "margin:0 0 8px", text: "지금 보이는 목록(검색·필터·분야 적용)을 약어 → 원어 → 뜻 순서로 끝없이 반복해요. 단어를 누른 상태에서 재생하면 그 단어부터 시작해요. ⏸ 일시정지는 멈춘 단어부터 이어서, ⏹ 정지는 처음부터 다시 읽어요." }), el("p", { class: "note", style: "margin:6px 0 0", text: "🖍 형광펜: 펼친 단어의 원어·발음·뜻·팁 글자를 꾹 눌러 선택하면 칠할 수 있어요. 칠한 곳을 누르면 지울 수 있어요." })]));
+        el("p", { class: "note", style: "margin:0 0 8px", text: "지금 보이는 목록(검색·필터·분야 적용)을 약어 → 원어 → 뜻 순서로 끝없이 반복해요. ▶ 재생은 마지막으로 발음을 듣거나 펼친 단어부터 시작하고, ⏸ 일시정지는 멈춘 단어부터 이어서, ⏹ 정지는 처음부터 다시 읽어요." }), el("p", { class: "note", style: "margin:6px 0 0", text: "🖍 형광펜: 펼친 단어의 원어·발음·뜻·팁 글자를 꾹 눌러 선택하면 칠할 수 있어요. 칠한 곳을 누르면 지울 수 있어요." })]));
       root.appendChild(el("div", { class: "player" + (pl.on ? " on" : ""), id: "player" }, [el("div", { class: "player-in" }, [
         el("div", { class: "pl-now", id: "pl-now", "aria-live": "polite" }),
         el("button", { class: "btn pl-s", type: "button", "aria-label": "이전 단어", text: "◀", onclick: function () { plJump(-1); } }),
-        el("button", { class: "btn primary pl-main", id: "pl-btn", type: "button", onclick: function () { if (pl.on) { plPause(); return; } if (pl.paused) { plResume(); return; } var ids = listOrder(), open = Object.keys(ls.open).filter(function (k) { return ls.open[k]; }).map(Number).filter(function (k) { return ids.indexOf(k) >= 0; }); plStart(ids, open.length ? open[open.length - 1] : null); } }),
+        el("button", { class: "btn primary pl-main", id: "pl-btn", type: "button", onclick: function () { if (pl.on) { plPause(); return; } if (pl.paused) { plResume(); return; } var ids = listOrder(); plStart(ids, pl.from != null && ids.indexOf(pl.from) >= 0 ? pl.from : null); } }),
         el("button", { class: "btn pl-s", id: "pl-stop", type: "button", "aria-label": "정지 (처음부터 다시 읽기)", text: "⏹", disabled: !(pl.on || pl.paused), onclick: function () { plStop(); } }),
         el("button", { class: "btn pl-s", type: "button", "aria-label": "다음 단어", text: "▶", onclick: function () { plJump(1); } })])]));
     }
@@ -997,7 +997,7 @@ const DATA = {"decks":[{"id":"fund1","name":"기본간호학1 단어장","short"
         more.appendChild(set);
       }
       return el("div", { class: "item" + ((pl.on || pl.paused) && pl.cur === w.id ? " playing" : ""), "data-id": String(w.id) }, [el("div", { class: "item-main" }, [starBtn(w.id, function () { if (scList(ls.f).indexOf("star") >= 0) V.list(); }),
-        el("div", { class: "item-btn", role: "button", tabindex: "0", "aria-expanded": String(open), onclick: function () { if (hlSelecting()) return; ls.open[w.id] = !ls.open[w.id]; V.list(); }, onkeydown: function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ls.open[w.id] = !ls.open[w.id]; V.list(); } } }, [el("span", { class: "a", text: w.a }), el("span", { class: "m" }, [hlSpan(w, "m"), DECK_OF[w.id] !== CUR ? el("span", { class: "deck-tag", text: "(" + DECK_OF[w.id].short + ")" }) : null, (DUP[w.id] || []).length ? el("span", { class: "dup-badge", text: "중복" }) : null, w.ex ? el("span", { class: "ex-badge", text: "(시험출제됨)" }) : null]), el("i", { class: "dot " + (r.s || "n"), "aria-label": { k: "외웠어요", u: "헷갈려요", x: "모르겠어요" }[r.s] || "미학습", style: "margin:0" })])]), more]);
+        el("div", { class: "item-btn", role: "button", tabindex: "0", "aria-expanded": String(open), onclick: function () { if (hlSelecting()) return; ls.open[w.id] = !ls.open[w.id]; if (ls.open[w.id]) pl.from = w.id; V.list(); }, onkeydown: function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ls.open[w.id] = !ls.open[w.id]; V.list(); } } }, [el("span", { class: "a", text: w.a }), el("span", { class: "m" }, [hlSpan(w, "m"), DECK_OF[w.id] !== CUR ? el("span", { class: "deck-tag", text: "(" + DECK_OF[w.id].short + ")" }) : null, (DUP[w.id] || []).length ? el("span", { class: "dup-badge", text: "중복" }) : null, w.ex ? el("span", { class: "ex-badge", text: "(시험출제됨)" }) : null]), el("i", { class: "dot " + (r.s || "n"), "aria-label": { k: "외웠어요", u: "헷갈려요", x: "모르겠어요" }[r.s] || "미학습", style: "margin:0" })])]), more]);
     }
     if (ls.sort === "abc") { items.slice().sort(function (a, b) { return a.a.toLowerCase().localeCompare(b.a.toLowerCase()); }).forEach(function (w) { root.appendChild(row(w)); }); }
     else { CATS.forEach(function (t, ci) { var g = items.filter(function (w) { return w.c === ci && DECK_OF[w.id] === CUR; }); if (!g.length) return; root.appendChild(el("div", { class: "group-h" }, [el("i", { style: "background:" + CAT_COLORS[ci % CAT_COLORS.length] }), t + " · " + g.length])); g.forEach(function (w) { root.appendChild(row(w)); }); });
@@ -1289,7 +1289,7 @@ const DATA = {"decks":[{"id":"fund1","name":"기본간호학1 단어장","short"
   var TABS = ["decks", "cards", "quiz", "write", "list", "exam"];
   function show(tab) {
     if (TABS.indexOf(tab) < 0) tab = "cards";
-    if (tab !== "list" && (pl.on || pl.paused)) plStop(); S.ui.tab = tab; save();
+    if (tab !== "list" && (pl.on || pl.paused)) plStop(true); S.ui.tab = tab; save();
     TABS.forEach(function (t) { $("#v-" + t).hidden = t !== tab; });
     Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (b) { if (b.dataset.tab === tab) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
     V[tab]();
@@ -1353,7 +1353,7 @@ const DATA = {"decks":[{"id":"fund1","name":"기본간호학1 단어장","short"
   window.addEventListener("scroll", function () { if (hlPend && hlPend.erase) hlHide(); else if (hlPend) { clearTimeout(hlTimer); hlTimer = setTimeout(hlCheck, 120); } }, { passive: true });
 
   /* 목록 탭 전용: 맨 위로 버튼 */
-  var toTop = el("button", { class: "to-top", id: "to-top", type: "button", "aria-label": "맨 위로", hidden: "hidden", onclick: function () { try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch (e) { window.scrollTo(0, 0); } } }, [el("span", { "aria-hidden": "true", text: "︽" })]);
+  var toTop = el("button", { class: "to-top", id: "to-top", type: "button", "aria-label": "맨 위로", hidden: "hidden", onclick: function () { try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch (e) { window.scrollTo(0, 0); } } }, []); toTop.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="display:block"><path d="M6 12l6-6 6 6M6 18l6-6 6 6"/></svg>';
   document.body.appendChild(toTop);
   function toTopUI() { var on = S.ui.tab === "list" && (window.scrollY || document.documentElement.scrollTop || 0) > 400; if (toTop.hidden === on) toTop.hidden = !on; }
   window.addEventListener("scroll", toTopUI, { passive: true });
@@ -1363,7 +1363,7 @@ const DATA = {"decks":[{"id":"fund1","name":"기본간호학1 단어장","short"
   show(TABS.indexOf(h) >= 0 ? h : (TABS.indexOf(S.ui.tab) >= 0 ? S.ui.tab : "decks"));
 })();
 </script>
-<script type="module" src="sync.js?v=1.19.0"></script>
+<script type="module" src="sync.js?v=1.19.2"></script>
 <script>
 if ("serviceWorker" in navigator) { window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); }); }
 </script>
