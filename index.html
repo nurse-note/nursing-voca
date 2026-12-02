@@ -278,6 +278,7 @@ main { padding-block: 16px 104px; }
 .to-top { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(136px + env(safe-area-inset-bottom, 0px)); z-index: 26; width: 48px; height: 48px; border-radius: 50%; border: 0; background: var(--ink); color: var(--surface); box-shadow: var(--shadow); display: grid; place-items: center; font-size: 20px; font-weight: 700; opacity: .9; }
 .to-top[hidden] { display: none; }
 @media (min-width: 700px) { .to-top { right: max(16px, calc((100vw - 640px) / 2 - 64px)); } }
+.multi-note { margin: -2px 0 10px; color: var(--accent); font-weight: 600; font-size: 13px; overflow-wrap: anywhere; }
 .mc-note { margin: 0 0 10px; color: var(--unsure); font-weight: 600; overflow-wrap: anywhere; }
 .foot-note { margin: 4px 0 0; text-align: left; font-size: 13px; line-height: 1.5; color: var(--muted); }
 .dict-fields { display: grid; gap: 8px; margin-bottom: 8px; }
@@ -384,7 +385,7 @@ const DATA = {"decks":[{"id":"fund1","name":"기본간호학1 단어장","short"
      DUP_REMOVE : 다른 단어인데 중복으로 잘못 표시될 때   예) [[54, 1153]]
      여러 개는 쉼표로 이어 쓰기: [[4, 1031], [36, 1112]] */
   var TOUCH = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches); // 휴대폰·태블릿은 입력칸 자동 포커스 안 함(키보드 자동으로 안 올라옴)
-  var APP_VERSION = "1.17.0", APP_DATE = "2026.11.18";
+  var APP_VERSION = "1.18.0", APP_DATE = "2026.12.02";
   /* ===== 받아쓰기 뜻 채점: 같은 뜻으로 볼 표현 =====
      [기준 표현, 같은 뜻 표현, ...] 형태로 추가하세요.  예) ["좌측", "왼쪽", "왼편"] */
   var SYN = [
@@ -582,13 +583,21 @@ const DATA = {"decks":[{"id":"fund1","name":"기본간호학1 단어장","short"
 
   /* ---------- scope (shared) ---------- */
   var SCOPES = [["all", "전체"], ["star", "★ 별표"], ["todo", "못 외운 것"], ["wrong", "틀린 것"], ["ex", "시험출제"]];
-  function inScope(w, sc) { var r = get(w.id); if (sc === "all") return true; if (sc === "star") return !!r.st; if (sc === "todo") return r.s !== "k"; if (sc === "wrong") return r.l === 0; if (sc === "ex") return !!w.ex; return true; }
+  /* 조건 여러 개 선택: 고른 조건을 모두 만족하는 단어만 (빈 목록 = 전체) */
+  function scList(v) { return (Array.isArray(v) ? v.slice() : [v]).filter(function (x) { return x && x !== "all"; }); }
+  function scToggle(cur, s) { var l = scList(cur); if (s === "all") return []; var i = l.indexOf(s); if (i >= 0) l.splice(i, 1); else l.push(s); return l; }
+  function scPressed(cur, s) { var l = scList(cur); return String(s === "all" ? !l.length : l.indexOf(s) >= 0); }
+  function inOne(w, sc, r) { if (sc === "star") return !!r.st; if (sc === "todo") return r.s !== "k"; if (sc === "wrong") return r.l === 0; if (sc === "ex") return !!w.ex; return true; }
+  function inScope(w, sc) { var r = get(w.id); return scList(sc).every(function (s) { return inOne(w, s, r); }); }
+  function scNote(cur, names, n) { var l = scList(cur); if (l.length < 2) return null; return el("p", { class: "note multi-note", text: l.map(function (k) { return names[k] || k; }).join(" + ") + " → 모두 해당하는 단어 " + n + "개" }); }
   function scopeIds(sc) { return WORDS.filter(function (w) { return inScope(w, sc); }).map(function (w) { return w.id; }); }
   function scopeBar(onchange) {
     var c = scopeCounts || counts(), n = { all: N, star: c.star, todo: c.todo, wrong: c.wrong, ex: WORDS.filter(function (x) { return x.ex; }).length };
     var wrap = el("div", { class: "chips", role: "group", "aria-label": "학습 범위" });
-    SCOPES.forEach(function (s) { if (s[0] === "ex" && !n.ex) return; wrap.appendChild(el("button", { class: "chip", type: "button", "aria-pressed": String(S.ui.scope === s[0]), onclick: function () { S.ui.scope = s[0]; save(); onchange(); } }, [s[1], el("small", { text: String(n[s[0]]) })])); });
-    return wrap;
+    SCOPES.forEach(function (s) { if (s[0] === "ex" && !n.ex) return; wrap.appendChild(el("button", { class: "chip", type: "button", "aria-pressed": scPressed(S.ui.scope, s[0]), onclick: function () { S.ui.scope = scToggle(S.ui.scope, s[0]); save(); onchange(); } }, [s[1], el("small", { text: String(n[s[0]]) })])); });
+    var SN = {}; SCOPES.forEach(function (s) { SN[s[0]] = s[1]; });
+    var nt = scNote(S.ui.scope, SN, scopeIds(S.ui.scope).length);
+    return nt ? el("div", null, [wrap, nt]) : wrap;
   }
   function emptyScope(msg) { return el("div", { class: "empty" }, [el("strong", { text: "이 범위에 해당하는 단어가 없어요" }), el("p", { text: msg || "다른 범위를 선택해 보세요." })]); }
 
@@ -892,9 +901,14 @@ const DATA = {"decks":[{"id":"fund1","name":"기본간호학1 단어장","short"
     return sKey(w.a + "|" + w.o + "|" + w.m + "|" + w.p).indexOf(q) >= 0 || sKey(w.a).indexOf(q) >= 0;
   }
   function listMatch(w) {
-    var r = get(w.id), f = ls.f;
-    if (f === "star" && !r.st) return false; if (f === "right" && r.l !== 1) return false; if (f === "wrong" && r.l !== 0) return false;
-    if (f === "dup" && !(DUP[w.id] || []).length) return false; if (f === "ex" && !w.ex) return false; if (f === "k" && r.s !== "k") return false; if (f === "u" && r.s !== "u") return false; if (f === "x" && r.s !== "x") return false; if (f === "n" && r.s) return false;
+    var r = get(w.id), fl = scList(ls.f);
+    if (fl.length) {
+      // 같은 줄(외웠어요·헷갈려요·모르겠어요·미학습 / 맞은 것·틀린 것)끼리는 '또는', 나머지 조건끼리는 '그리고'
+      var stS = fl.filter(function (x) { return ["k", "u", "x", "n"].indexOf(x) >= 0; }), rsS = fl.filter(function (x) { return x === "right" || x === "wrong"; });
+      if (stS.length && !stS.some(function (x) { return x === "n" ? !r.s : r.s === x; })) return false;
+      if (rsS.length && !rsS.some(function (x) { return x === "right" ? r.l === 1 : r.l === 0; })) return false;
+      if (fl.indexOf("star") >= 0 && !r.st) return false; if (fl.indexOf("dup") >= 0 && !(DUP[w.id] || []).length) return false; if (fl.indexOf("ex") >= 0 && !w.ex) return false;
+    }
     if (ls.cat !== "-1" && String(w.c) !== ls.cat) return false;
     if (ls.q && ls.q.trim()) { if (!searchHit(w, ls.q)) return false; }
     return true;
@@ -907,8 +921,9 @@ const DATA = {"decks":[{"id":"fund1","name":"기본간호학1 단어장","short"
     root.appendChild(si);
     var nmap = { all: N, star: c.star, right: c.right, wrong: c.wrong, k: c.k, u: c.u, x: c.x, n: c.n, dup: WORDS.filter(function (x) { return (DUP[x.id] || []).length; }).length, ex: WORDS.filter(function (x) { return x.ex; }).length };
     var chips = el("div", { class: "chips", role: "group", "aria-label": "필터" });
-    LF.forEach(function (f) { if (f[0] === "ex" && !nmap.ex) return; chips.appendChild(el("button", { class: "chip", type: "button", "aria-pressed": String(ls.f === f[0]), onclick: function () { ls.f = f[0]; V.list(); } }, [f[1], el("small", { text: String(nmap[f[0]]) })])); });
+    LF.forEach(function (f) { if (f[0] === "ex" && !nmap.ex) return; chips.appendChild(el("button", { class: "chip", type: "button", "aria-pressed": scPressed(ls.f, f[0]), onclick: function () { ls.f = scToggle(ls.f, f[0]); V.list(); } }, [f[1], el("small", { text: String(nmap[f[0]]) })])); });
     root.appendChild(chips);
+    if (scList(ls.f).length > 1) { var LN = {}; LF.forEach(function (f) { LN[f[0]] = f[1]; }); root.appendChild(el("p", { class: "note multi-note", text: "선택: " + scList(ls.f).map(function (k) { return LN[k]; }).join(" + ") })); }
     var sel = el("select", { class: "sel", "aria-label": "분야", onchange: function (e) { ls.cat = e.target.value; V.list(); } }, [el("option", { value: "-1", text: "모든 분야" })].concat(CATS.map(function (t, i) { return el("option", { value: String(i), text: t, selected: ls.cat === String(i) ? "selected" : null }); })));
     var seg = el("div", { class: "seg", role: "group", "aria-label": "정렬" }); [["cat", "분야별"], ["abc", "알파벳순"]].forEach(function (s) { seg.appendChild(el("button", { type: "button", "aria-pressed": String(ls.sort === s[0]), text: s[1], onclick: function () { ls.sort = s[0]; V.list(); } })); });
     root.appendChild(el("div", { class: "opts" }, [sel, seg]));
@@ -950,7 +965,7 @@ const DATA = {"decks":[{"id":"fund1","name":"기본간호학1 단어장","short"
         [["k", "외웠어요"], ["u", "헷갈려요"], ["x", "모르겠어요"], ["n", "미학습"]].forEach(function (s) { set.appendChild(el("button", { class: s[0], type: "button", "aria-pressed": String((r.s || "n") === s[0]), text: s[1], onclick: function (e) { e.stopPropagation(); apply(w.id, "set", s[0] === "n" ? "" : s[0]); V.list(); } })); });
         more.appendChild(set);
       }
-      return el("div", { class: "item" + ((pl.on || pl.paused) && pl.cur === w.id ? " playing" : ""), "data-id": String(w.id) }, [el("div", { class: "item-main" }, [starBtn(w.id, function () { if (ls.f === "star") V.list(); }),
+      return el("div", { class: "item" + ((pl.on || pl.paused) && pl.cur === w.id ? " playing" : ""), "data-id": String(w.id) }, [el("div", { class: "item-main" }, [starBtn(w.id, function () { if (scList(ls.f).indexOf("star") >= 0) V.list(); }),
         el("button", { class: "item-btn", type: "button", "aria-expanded": String(open), onclick: function () { ls.open[w.id] = !ls.open[w.id]; V.list(); } }, [el("span", { class: "a", text: w.a }), el("span", { class: "m" }, [w.m, DECK_OF[w.id] !== CUR ? el("span", { class: "deck-tag", text: "(" + DECK_OF[w.id].short + ")" }) : null, (DUP[w.id] || []).length ? el("span", { class: "dup-badge", text: "중복" }) : null, w.ex ? el("span", { class: "ex-badge", text: "(시험출제됨)" }) : null]), el("i", { class: "dot " + (r.s || "n"), "aria-label": { k: "외웠어요", u: "헷갈려요", x: "모르겠어요" }[r.s] || "미학습", style: "margin:0" })])]), more]);
     }
     if (ls.sort === "abc") { items.slice().sort(function (a, b) { return a.a.toLowerCase().localeCompare(b.a.toLowerCase()); }).forEach(function (w) { root.appendChild(row(w)); }); }
@@ -1058,7 +1073,7 @@ const DATA = {"decks":[{"id":"fund1","name":"기본간호학1 단어장","short"
     if (e.mode === "pick") return "직접 고른 단어 " + n + "개";
     var parts = [];
     DECKS.forEach(function (d) { var s = (e.sel && e.sel[d.id]) || []; if (!s.length) return; parts.push(s.length === d.cats.length ? d.short : d.short + " " + s.length + "개 분야"); });
-    var f = { star: "별표", todo: "못 외운 것", wrong: "틀린 것", ex: "시험출제" }[e.f];
+    var FN = { star: "별표", todo: "못 외운 것", wrong: "틀린 것", ex: "시험출제" }, f = scList(e.f).map(function (k) { return FN[k] || k; }).join(" + ");
     return (parts.join(" + ") || "범위 없음") + (f ? " · " + f : "");
   }
   function histAdd() {
@@ -1156,8 +1171,9 @@ const DATA = {"decks":[{"id":"fund1","name":"기본간호학1 단어장","short"
       });
       root.appendChild(el("div", { class: "bar-label", text: "상태 조건" }));
       var fc = el("div", { class: "chips", role: "group", "aria-label": "상태 조건" });
-      SCOPES.forEach(function (s) { if (s[0] === "ex" && !ALLW.some(function (x) { return x.ex; })) return; fc.appendChild(el("button", { class: "chip", type: "button", "aria-pressed": String(e.f === s[0]), text: s[1], onclick: function () { e.f = s[0]; save(); V.exam(); } })); });
+      SCOPES.forEach(function (s) { if (s[0] === "ex" && !ALLW.some(function (x) { return x.ex; })) return; fc.appendChild(el("button", { class: "chip", type: "button", "aria-pressed": scPressed(e.f, s[0]), text: s[1], onclick: function () { e.f = scToggle(e.f, s[0]); save(); V.exam(); } })); });
       root.appendChild(fc);
+      if (scList(e.f).length > 1) root.appendChild(el("p", { class: "note multi-note", text: scList(e.f).map(function (k) { return { star: "★ 별표", todo: "못 외운 것", wrong: "틀린 것", ex: "시험출제" }[k] || k; }).join(" + ") + " → 고른 분야 안에서 모두 해당하는 단어만 나와요" }));
     } else {
       var sIn = el("input", { id: "exq", class: "search", type: "search", placeholder: "단어 검색 (약어·원어·뜻)", autocomplete: "off", "aria-label": "단어 검색", value: exQ });
       sIn.addEventListener("input", function () { exQ = sIn.value; renderPick(); });
@@ -1272,7 +1288,7 @@ const DATA = {"decks":[{"id":"fund1","name":"기본간호학1 단어장","short"
   show(TABS.indexOf(h) >= 0 ? h : (TABS.indexOf(S.ui.tab) >= 0 ? S.ui.tab : "decks"));
 })();
 </script>
-<script type="module" src="sync.js?v=1.17.0"></script>
+<script type="module" src="sync.js?v=1.18.0"></script>
 <script>
 if ("serviceWorker" in navigator) { window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); }); }
 </script>
